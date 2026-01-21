@@ -1,0 +1,161 @@
+`openapi: 3.0.0`
+`info:`
+  `title: TLIP Solvency Oracle & Partner API`
+  `description: >`
+    `The core middleware service. Handles Solvency Checks (Asset-Liability Management) `
+    `and Institutional Partner Management (Accounts, Keys, Whitelisting).`
+  `version: 1.1.0`
+
+`servers:`
+  `- url: http://localhost:8080/v1`
+    `description: Local Middleware Instance`
+
+`paths:`
+  `# ----------------------------------------------------------------------------`
+  `# PARTNER MANAGEMENT (NEW)`
+  `# ----------------------------------------------------------------------------`
+  `/partners:`
+    `post:`
+      `summary: Onboard a new Institutional Partner (KYB)`
+      `description: Creates a partner entity. Only callable by Issuer Admin.`
+      `requestBody:`
+        `content:`
+          `application/json:`
+            `schema:`
+              `type: object`
+              `properties:`
+                `legal_name:`
+                  `type: string`
+                `kyb_status:`
+                  `type: string`
+                  `enum: [PENDING, APPROVED, REJECTED]`
+                `contact_email:`
+                  `type: string`
+    `get:`
+      `summary: List all partners`
+      
+  `/partners/{partner_id}/keys:`
+    `post:`
+      `summary: Generate Scoped API Key`
+      `description: Generates an API key for this partner to call Mint/Redeem.`
+      `responses:`
+        `'200':`
+          `content:`
+            `application/json:`
+              `schema:`
+                `type: object`
+                `properties:`
+                  `api_key:`
+                    `type: string`
+                  `secret_key:`
+                    `type: string`
+  
+  `/partners/{partner_id}/addresses:`
+    `post:`
+      `summary: Whitelist a Bank or Wallet Address`
+      `description: Adds a trusted source/destination for this partner.`
+      `requestBody:`
+        `content:`
+          `application/json:`
+            `schema:`
+              `type: object`
+              `properties:`
+                `type:`
+                  `type: string`
+                  `enum: [BANK_IBAN, BANK_WIRE, STELLAR_WALLET]`
+                `address_value:`
+                  `type: string`
+                  `description: The IBAN or Public Key.`
+                `label:`
+                  `type: string`
+                  `example: "Primary Liquidity Wallet"`
+
+  `/partners/{partner_id}/balance:`
+    `get:`
+      `summary: Get Partner Specific Balance (Ledger)`
+      `description: Returns what the partner has on the platform (Settled vs Pending).`
+      `responses:`
+        `'200':`
+          `content:`
+            `application/json:`
+              `schema:`
+                `type: object`
+                `properties:`
+                  `currency:`
+                    `type: string`
+                    `example: "USD"`
+                  `available_settled:`
+                    `type: string`
+                    `description: Funds fully cleared and ready to mint against.`
+                    `example: "0.00"`
+                  `pending_inbound:`
+                    `type: string`
+                    `description: Wires detected/notified but not yet finalized by bank.`
+                    `example: "150000.00"`
+                  `pending_outbound:`
+                    `type: string`
+                    `description: Redemptions processing.`
+
+  `# ----------------------------------------------------------------------------`
+  `# TRANSACTION LEDGER (NEW)`
+  `# ----------------------------------------------------------------------------`
+  `/transactions:`
+    `get:`
+      `summary: List Partner Transactions`
+      `parameters:`
+        `- name: partner_id`
+          `in: query`
+          `schema: `
+            `type: string`
+        `- name: status`
+          `in: query`
+          `schema:`
+            `type: string`
+            `enum: [PENDING_BANK, PENDING_MINT, COMPLETED, FAILED]`
+    `post:`
+      `summary: Notify Incoming Deposit (Fiat)`
+      `description: Partner notifies system they sent a wire. Creates a "PENDING_BANK" record.`
+      `requestBody:`
+        `content:`
+          `application/json:`
+            `schema:`
+              `type: object`
+              `properties:`
+                `partner_id: `
+                  `type: string`
+                `amount:`
+                  `type: string`
+                `reference_code:`
+                  `type: string`
+
+  `# ----------------------------------------------------------------------------`
+  `# CORE SOLVENCY (UNCHANGED)`
+  `# ----------------------------------------------------------------------------`
+  `/solvency/check:`
+    `get:`
+      `summary: Get current issuance capacity`
+      `responses:`
+        `'200':`
+          `content:`
+            `application/json:`
+              `schema:`
+                `type: object`
+                `properties:`
+                  `can_mint:`
+                    `type: boolean`
+                  `available_capacity:`
+                    `type: string`
+                  `breakdown:`
+                    `type: object`
+                    `properties:`
+                      `fiat_reserves:`
+                        `type: string`
+                      `rwa_reserves_usd:`
+                        `type: string`
+                      `total_supply:`
+                        `type: string`
+  
+  `/reserves/fiat/webhook:`
+    `post:`
+      `summary: Ingest Bank Webhook`
+      `description: Updates transaction status from PENDING -> SETTLED based on Bank Ref Code.`
